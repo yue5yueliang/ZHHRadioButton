@@ -1,13 +1,13 @@
 use_frameworks!
 
-platform :ios, '13.0'
+platform :ios, '15.0'
 
 target 'ZHHRadioButton_Example' do
   pod 'ZHHRadioButton', :path => '../'
-
+  
+  pod 'LookinServer', :subspecs => ['Swift'], :configurations => ['Debug']
+  
   target 'ZHHRadioButton_Tests' do
     inherit! :search_paths
-
-    
   end
 end

@@ -1,18 +1,25 @@
 PODS:
-  - ZHHRadioButton (0.0.1):
-    - ZHHRadioButton/Core (= 0.0.1)
-  - ZHHRadioButton/Core (0.0.1)
+  - LookinServer/Core (1.2.8)
+  - LookinServer/Swift (1.2.8):
+    - LookinServer/Core
+  - ZHHRadioButton (0.2.0)
 
 DEPENDENCIES:
+  - LookinServer/Swift
   - ZHHRadioButton (from `../`)
+
+SPEC REPOS:
+  trunk:
+    - LookinServer
 
 EXTERNAL SOURCES:
   ZHHRadioButton:
     :path: "../"
 
 SPEC CHECKSUMS:
-  ZHHRadioButton: 390454d39c001ddcd5efcfb4dd497c5a6100e47a
+  LookinServer: 1b2b61c6402ae29fa22182d48f5cd067b4e99e80
+  ZHHRadioButton: ea4a5da492e429d30c2e5ca36d0f4758cdb8718e
 
-PODFILE CHECKSUM: 4a6cc974b4bd5745131f13aa07ab5b624e15b6af
+PODFILE CHECKSUM: 84d85bff1f50f7dd02d8b35afa17568f1a45a9c4
 
 COCOAPODS: 1.16.2

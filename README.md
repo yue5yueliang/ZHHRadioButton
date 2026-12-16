@@ -13,8 +13,24 @@ Swift 实现的可定制单选 / 多选按钮（`UIButton` 子类），支持 **
 
 ## 安装
 
+### Swift Package Manager
+
+在 Xcode：`File` → `Add Package Dependencies…`，填入：
+
+```text
+https://github.com/yue5yueliang/ZHHRadioButton.git
+```
+
+或在 `Package.swift` 中：
+
+```swift
+.package(url: "https://github.com/yue5yueliang/ZHHRadioButton.git", from: "0.3.0")
+```
+
+### CocoaPods
+
 ```ruby
-pod 'ZHHRadioButton', '~> 0.2.0'
+pod 'ZHHRadioButton', '~> 0.3.0'
 ```
 
 ## Swift
@@ -37,6 +53,12 @@ apple.isSelected = true
 
 // 多选：自动切为方框
 [apple, banana].forEach { $0.isMultipleSelectionEnabled = true }
+
+// 半选（与 isSelected 互斥；树形全选 / 父节点常用）
+apple.isIndeterminate = true
+
+// 点击热区默认四边外扩约 8pt；不需要时可关
+apple.touchAreaInsets = .zero
 ```
 
 ## Objective-C
@@ -59,9 +81,12 @@ apple.selected = YES;
 
 // 多选（组内同步，并自动方框）
 apple.multipleSelectionEnabled = YES;
+
+apple.indeterminate = YES;
+apple.touchAreaInsets = UIEdgeInsetsZero;
 ```
 
-单选默认圆形 SF Symbol（`circle` / `circle.inset.filled`）；开启 `multipleSelectionEnabled` 后自动变为方形（`square` / `checkmark.square.fill`），关闭多选后恢复原形状。自定义图片请用 `iconImage` / `iconImageSelected`（不要依赖 `setImage`）。
+单选默认圆形 SF Symbol（`circle` / `circle.inset.filled`）；开启 `multipleSelectionEnabled` 后自动变为方形（`square` / `checkmark.square.fill`），关闭多选后恢复原形状。半选默认 `minus.square.fill` / `minus.circle.fill`。自定义图片请用 `iconImage` / `iconImageSelected` / `iconImageIndeterminate`（不要依赖 `setImage`）。
 
 选中时标题色默认跟随 `indicatorColor`；若调用 `setTitleColor(_:for: .selected)` 则改用显式颜色。
 
@@ -92,7 +117,7 @@ button.setBackgroundImage(UIImage(color: .tertiarySystemFill), for: .highlighted
 
 | 文件 | 职责 |
 |---|---|
-| `ZHHRadioButton.swift` | 按钮 UI / Configuration |
+| `ZHHRadioButton.swift` | 按钮 UI / Configuration / 半选 / 热区 |
 | `ZHHRadioButton+Group.swift` | 分组公开 API |
 | `ZHHRadioButtonGroup.swift` | 共享互斥组（O(n) 广播） |
 | `ZHHRadioButtonContentLayout.swift` | 图文布局枚举 |

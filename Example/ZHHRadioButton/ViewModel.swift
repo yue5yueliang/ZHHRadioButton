@@ -22,9 +22,12 @@ final class ViewModel {
 
     let navigationTitle = "ZHHRadioButton"
     let optionsSectionTitle = "选项（左右两组 · 开关同时控制单/多选）"
+    let treeSectionTitle = "半选 / 热区（父节点三态 · 默认外扩约 8pt）"
     let layoutSectionTitle = "内容布局（图上文下 / 左右 / 下上 / 仅图 / 仅文）"
     let leftColumnTitle = "水果"
     let rightColumnTitle = "语言"
+    let treeParentTitle = "全选"
+    let treeChildTitles = ["子项 A", "子项 B", "子项 C"]
 
     // MARK: - 选项数据
 
@@ -88,6 +91,15 @@ final class ViewModel {
     /// - Parameter selectedTitle: 当前选中标题
     func layoutResultText(selectedTitle: String?) -> String {
         "当前选中：\(selectedTitle ?? "无")"
+    }
+
+    /// 树形半选结果文案
+    /// - Parameters:
+    ///   - parentState: 父节点展示态（未选 / 半选 / 全选）
+    ///   - childSelectedTitles: 已选子项标题
+    func treeResultText(parentState: String, childSelectedTitles: [String]) -> String {
+        let children = childSelectedTitles.isEmpty ? "无" : childSelectedTitles.joined(separator: "、")
+        return "父节点：\(parentState)\n子项：\(children)"
     }
 
     /// 按当前单/多选模式生成一组的展示文案

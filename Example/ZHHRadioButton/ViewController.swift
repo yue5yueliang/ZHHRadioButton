@@ -29,6 +29,8 @@ final class ViewController: UIViewController {
     private let modeCaptionLabel = UILabel()
     /// 左右选项组当前选中结果
     private let optionResultLabel = UILabel()
+    /// 半选树当前结果
+    private let treeResultLabel = UILabel()
     /// 内容布局组当前选中结果
     private let layoutResultLabel = UILabel()
 
@@ -48,6 +50,21 @@ final class ViewController: UIViewController {
         button.cornerRadius = 8
         button.clipsToBounds = true
         button.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 12)
+        return button
+    }
+
+    /// 树形半选：父节点（多选方框 + 默认热区外扩）
+    private lazy var treeParentButton: ZHHRadioButton = {
+        let button = makeRadioButton(title: viewModel.treeParentTitle, layout: .leading)
+        button.isMultipleSelectionEnabled = true
+        button.titleFont = .systemFont(ofSize: 15, weight: .semibold)
+        return button
+    }()
+
+    /// 树形半选：子项（多选；初始勾选一项以展示父节点半选）
+    private lazy var treeChildButtons: [ZHHRadioButton] = viewModel.treeChildTitles.map {
+        let button = makeRadioButton(title: $0, layout: .leading)
+        button.isMultipleSelectionEnabled = true
         return button
     }
 
@@ -102,8 +119,15 @@ final class ViewController: UIViewController {
         configureResultLabel(optionResultLabel)
         contentStackView.addArrangedSubview(optionResultLabel)
 
-        // 下半：六种 contentLayout 网格
+        // 中段：半选父节点 + 子项（热区默认外扩约 8pt）
         contentStackView.setCustomSpacing(28, after: optionResultLabel)
+        contentStackView.addArrangedSubview(sectionTitleLabel(viewModel.treeSectionTitle))
+        contentStackView.addArrangedSubview(makeTreeSectionStackView())
+        configureResultLabel(treeResultLabel)
+        contentStackView.addArrangedSubview(treeResultLabel)
+
+        // 下半：六种 contentLayout 网格
+        contentStackView.setCustomSpacing(28, after: treeResultLabel)
         contentStackView.addArrangedSubview(sectionTitleLabel(viewModel.layoutSectionTitle))
         contentStackView.addArrangedSubview(makeLayoutGridStackView())
         configureResultLabel(layoutResultLabel)
@@ -257,12 +281,40 @@ final class ViewController: UIViewController {
         ZHHRadioButton.linkGroup(rightRadioButtons)
         rightRadioButtons.first?.isSelected = true
 
+        // 树形半选：子项各自独立多选，不进同一互斥组；初始勾选首项以展示半选
+        treeChildButtons.first?.isSelected = true
+        syncTreeParentFromChildren()
+
         ZHHRadioButton.linkGroup(layoutRadioButtons)
         layoutRadioButtons.first?.isSelected = true
 
         (leftRadioButtons + rightRadioButtons + layoutRadioButtons).forEach {
             $0.addTarget(self, action: #selector(radioButtonTouchUpInside), for: .touchUpInside)
         }
+        treeParentButton.addTarget(self, action: #selector(treeParentTouchUpInside), for: .touchUpInside)
+        treeChildButtons.forEach {
+            $0.addTarget(self, action: #selector(treeChildTouchUpInside), for: .touchUpInside)
+        }
+    }
+
+    /// 半选演示区：父节点 + 缩进子项
+    private func makeTreeSectionStackView() -> UIStackView {
+        let sectionStackView = UIStackView()
+        sectionStackView.axis = .vertical
+        sectionStackView.alignment = .leading
+        sectionStackView.spacing = 10
+
+        sectionStackView.addArrangedSubview(treeParentButton)
+
+        let childrenStackView = UIStackView()
+        childrenStackView.axis = .vertical
+        childrenStackView.alignment = .leading
+        childrenStackView.spacing = 12
+        childrenStackView.isLayoutMarginsRelativeArrangement = true
+        childrenStackView.layoutMargins = UIEdgeInsets(top: 0, left: 28, bottom: 0, right: 0)
+        treeChildButtons.forEach(childrenStackView.addArrangedSubview)
+        sectionStackView.addArrangedSubview(childrenStackView)
+        return sectionStackView
     }
 
     /// 为指定按钮设置自定义未选中 / 选中图标
@@ -368,12 +420,57 @@ final class ViewController: UIViewController {
         updateResultLabels()
     }
 
-    /// 更新选项组与布局组的选中结果文案
+    /// 父节点点击：未全选则全选，已全选则全清；再回写父节点三态
+    @objc private func treeParentTouchUpInside() {
+        let selectAll = !treeChildButtons.allSatisfy(\.isSelected)
+        treeChildButtons.forEach { $0.isSelected = selectAll }
+        syncTreeParentFromChildren()
+        updateResultLabels()
+    }
+
+    /// 子项点击：回写父节点三态
+    @objc private func treeChildTouchUpInside() {
+        syncTreeParentFromChildren()
+        updateResultLabels()
+    }
+
+    /// 按子项选中情况刷新父节点：全选 / 半选 / 未选
+    private func syncTreeParentFromChildren() {
+        let selectedCount = treeChildButtons.filter(\.isSelected).count
+        let total = treeChildButtons.count
+
+        if selectedCount == 0 {
+            treeParentButton.isIndeterminate = false
+            treeParentButton.isSelected = false
+        } else if selectedCount == total {
+            treeParentButton.isIndeterminate = false
+            treeParentButton.isSelected = true
+        } else {
+            treeParentButton.isSelected = false
+            treeParentButton.isIndeterminate = true
+        }
+    }
+
+    /// 更新选项组、半选树与布局组的结果文案
     private func updateResultLabels() {
         optionResultLabel.text = viewModel.optionResultText(
             leftSelectedTitles: selectedTitles(in: leftRadioButtons),
             rightSelectedTitles: selectedTitles(in: rightRadioButtons)
         )
+
+        let parentState: String
+        if treeParentButton.isIndeterminate {
+            parentState = "半选"
+        } else if treeParentButton.isSelected {
+            parentState = "全选"
+        } else {
+            parentState = "未选"
+        }
+        treeResultLabel.text = viewModel.treeResultText(
+            parentState: parentState,
+            childSelectedTitles: treeChildButtons.filter(\.isSelected).compactMap { $0.title(for: .normal) }
+        )
+
         layoutResultLabel.text = viewModel.layoutResultText(
             selectedTitle: layoutRadioButtons.first?.selectedButton?.title(for: .normal)
         )

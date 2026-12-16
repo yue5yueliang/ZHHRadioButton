@@ -11,7 +11,9 @@ import UIKit
 /// 高度可定制的单选 / 多选按钮；通过 `otherButtons` 组成互斥组。
 ///
 /// - 统一走 `UIButton.Configuration`（iOS 15+）
-/// - 自定义图标请用 `iconImage` / `iconImageSelected`（不要依赖 `setImage`）
+/// - 自定义图标请用 `iconImage` / `iconImageSelected` / `iconImageIndeterminate`（不要依赖 `setImage`）
+/// - 三态：`isSelected` 与 `isIndeterminate` 互斥；半选在树形全选 / 父节点场景更有意义
+/// - 默认 `touchAreaInsets` 外扩约 8pt，便于小图标命中
 /// - 选中标题色默认跟随 `indicatorColor`；若调用 `setTitleColor(_:for: .selected)` 则改用显式颜色
 @objcMembers
 open class ZHHRadioButton: UIButton {
@@ -37,6 +39,8 @@ open class ZHHRadioButton: UIButton {
     private var cachedNormalIcon: UIImage?
     /// 选中图标渲染缓存
     private var cachedSelectedIcon: UIImage?
+    /// 半选图标渲染缓存
+    private var cachedIndeterminateIcon: UIImage?
 
     /// 默认图标尺寸
     private let defaultIconSize = CGSize(width: 15, height: 15)
@@ -146,6 +150,31 @@ open class ZHHRadioButton: UIButton {
         }
     }
 
+    /// 自定义半选图标；为 `nil` 时使用系统 SF Symbol（`minus.square.fill` / `minus.circle.fill`）
+    open var iconImageIndeterminate: UIImage? {
+        didSet {
+            guard oldValue !== iconImageIndeterminate else { return }
+            invalidateIconCache()
+            setNeedsUpdateConfiguration()
+        }
+    }
+
+    /// 半选（indeterminate）；与 `isSelected` 互斥。树形全选 / 父节点部分子项选中时使用；多选模式下更有意义。
+    open var isIndeterminate: Bool = false {
+        didSet {
+            guard oldValue != isIndeterminate else { return }
+            // 半选与选中互斥：清 selected 时绕过 setter，避免再把半选清掉
+            if isIndeterminate, super.isSelected {
+                super.isSelected = false
+            }
+            updateSelectionVisual()
+            updateAccessibility()
+        }
+    }
+
+    /// 点击热区相对 `bounds` 的外扩，默认四边各 `8`；设为 `.zero` 可关闭
+    open var touchAreaInsets = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+
     /// 是否允许多选，默认 `false`；组内会同步。开启后自动使用方形勾选框，关闭后恢复原形状。
     open var isMultipleSelectionEnabled: Bool = false {
         didSet {
@@ -221,11 +250,15 @@ open class ZHHRadioButton: UIButton {
 
     // MARK: - Selection / 状态同步
 
-    /// 选中态；变更时刷新视觉、无障碍，并在单选模式下取消组内其他选中
+    /// 选中态；变更时刷新视觉、无障碍，并在单选模式下取消组内其他选中。设为 `true` 时会清掉半选。
     open override var isSelected: Bool {
         get { super.isSelected }
         set {
             guard newValue != isSelected else { return }
+            // 选中与半选互斥
+            if newValue, isIndeterminate {
+                isIndeterminate = false
+            }
             super.isSelected = newValue
             updateSelectionVisual()
             updateAccessibility()
@@ -233,6 +266,18 @@ open class ZHHRadioButton: UIButton {
                 deselectOtherButtons()
             }
         }
+    }
+
+    /// 扩大点击热区；`touchAreaInsets` 为相对 bounds 向外扩展的边距
+    open override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard isUserInteractionEnabled, !isHidden, alpha >= 0.01 else { return false }
+        let expanded = bounds.inset(by: UIEdgeInsets(
+            top: -touchAreaInsets.top,
+            left: -touchAreaInsets.left,
+            bottom: -touchAreaInsets.bottom,
+            right: -touchAreaInsets.right
+        ))
+        return expanded.contains(point)
     }
 
     /// 启用态；变更时刷新 Configuration（含禁用透明度）
@@ -343,8 +388,14 @@ open class ZHHRadioButton: UIButton {
         radioGroup?.broadcast(keyPath, value: value, from: self)
     }
 
-    /// 点击回调：多选切换选中，单选则选中自身
+    /// 点击回调：半选先升为全选；多选切换选中，单选则选中自身
     @objc private func touchUpInsideAction() {
+        // 半选 → 全选（清半选由 isSelected setter 负责）
+        if isIndeterminate {
+            isSelected = true
+            return
+        }
+
         if isMultipleSelectionEnabled {
             isSelected.toggle()
         } else {
@@ -412,7 +463,11 @@ open class ZHHRadioButton: UIButton {
 
         // 图标：仅文模式清空；禁用时对位图再压一层透明度
         if contentLayout.showsImage {
-            let icon = resolvedIcon(selected: button.isSelected)
+            let radio = button as? ZHHRadioButton
+            let icon = resolvedIcon(
+                selected: button.isSelected,
+                indeterminate: radio?.isIndeterminate ?? false
+            )
             config.image = button.isEnabled ? icon : icon.flatMap { imageByApplyingAlpha(disabledAlpha, to: $0) }
         } else {
             config.image = nil
@@ -470,50 +525,64 @@ open class ZHHRadioButton: UIButton {
             ?? .label
     }
 
-    /// 获取选中/未选中图标（优先读缓存）
-    /// - Parameter selected: 是否选中态图标
-    private func resolvedIcon(selected: Bool) -> UIImage? {
+    /// 获取未选中 / 选中 / 半选图标（优先读缓存）
+    /// - Parameters:
+    ///   - selected: 是否选中态
+    ///   - indeterminate: 是否半选态（优先于 selected）
+    private func resolvedIcon(selected: Bool, indeterminate: Bool) -> UIImage? {
+        // 半选优先于选中
+        if indeterminate {
+            if let cachedIndeterminateIcon { return cachedIndeterminateIcon }
+            let image = buildIcon(selected: false, indeterminate: true)
+            cachedIndeterminateIcon = image
+            return image
+        }
         if selected {
             if let cachedSelectedIcon { return cachedSelectedIcon }
-            // 未命中缓存则构建并写入
-            let image = buildIcon(selected: true)
+            let image = buildIcon(selected: true, indeterminate: false)
             cachedSelectedIcon = image
             return image
         }
         if let cachedNormalIcon { return cachedNormalIcon }
-        let image = buildIcon(selected: false)
+        let image = buildIcon(selected: false, indeterminate: false)
         cachedNormalIcon = image
         return image
     }
 
     /// 构建图标：自定义图与 SF Symbol 均缩放到 `iconSize`，避免 Symbol 光学边距导致偏大
-    /// - Parameter selected: 是否选中态
-    private func buildIcon(selected: Bool) -> UIImage? {
+    /// - Parameters:
+    ///   - selected: 是否选中态
+    ///   - indeterminate: 是否半选态
+    private func buildIcon(selected: Bool, indeterminate: Bool) -> UIImage? {
         let source: UIImage?
-        if selected, let iconImageSelected {
+        if indeterminate, let iconImageIndeterminate {
+            source = iconImageIndeterminate
+        } else if selected, let iconImageSelected {
             source = iconImageSelected
-        } else if !selected, let iconImage {
+        } else if !selected, !indeterminate, let iconImage {
             source = iconImage
         } else {
             // SF Symbol 的 image.size 通常大于 pointSize（含光学边距），必须再约束到 iconSize
-            source = makeSystemIcon(selected: selected)
+            source = makeSystemIcon(selected: selected, indeterminate: indeterminate)
         }
         guard let source else { return nil }
         return scaledToIconSize(source).withRenderingMode(.alwaysOriginal)
     }
 
-    /// 清空选中/未选中图标缓存
+    /// 清空未选中 / 选中 / 半选图标缓存
     private func invalidateIconCache() {
         cachedNormalIcon = nil
         cachedSelectedIcon = nil
+        cachedIndeterminateIcon = nil
     }
 
-    /// 同步 VoiceOver：按钮特性、选中 trait 与标签文案
+    /// 同步 VoiceOver：按钮特性、选中 trait、半选 value 与标签文案
     private func updateAccessibility() {
         var traits: UIAccessibilityTraits = .button
         if isSelected { traits.insert(.selected) }
         accessibilityTraits = traits
         accessibilityLabel = storedTitle
+        accessibilityValue = isIndeterminate ? "半选" : nil
     }
 
     /// 将自定义图标居中等比绘制到 `iconSize` 画布，保证选中切换不跳动
@@ -555,11 +624,15 @@ open class ZHHRadioButton: UIButton {
     }
 
     /// 使用 SF Symbol 生成默认圆形/方形指示器图标
-    /// - Parameter selected: 是否选中态
-    private func makeSystemIcon(selected: Bool) -> UIImage? {
-        // 单选圆 / 多选方；选中用 filled 变体
+    /// - Parameters:
+    ///   - selected: 是否选中态
+    ///   - indeterminate: 是否半选态
+    private func makeSystemIcon(selected: Bool, indeterminate: Bool) -> UIImage? {
+        // 半选用减号；否则单选圆 / 多选方，选中用 filled
         let symbolName: String
-        if isIconSquare {
+        if indeterminate {
+            symbolName = isIconSquare ? "minus.square.fill" : "minus.circle.fill"
+        } else if isIconSquare {
             symbolName = selected ? "checkmark.square.fill" : "square"
         } else {
             symbolName = selected ? "circle.inset.filled" : "circle"
@@ -571,13 +644,11 @@ open class ZHHRadioButton: UIButton {
             return nil
         }
 
-        // 选中优先 indicatorColor，未选中优先 iconColor
-        let defaultColor = selected
+        // 选中 / 半选优先 indicatorColor，未选中优先 iconColor
+        let usesIndicator = selected || indeterminate
+        let color = usesIndicator
             ? (indicatorColor ?? iconColor ?? .systemBlue)
             : (iconColor ?? titleColor(for: .normal) ?? .label)
-        let color = selected
-            ? (indicatorColor ?? iconColor ?? defaultColor)
-            : (iconColor ?? defaultColor)
 
         return symbol.withTintColor(color, renderingMode: .alwaysOriginal)
     }
